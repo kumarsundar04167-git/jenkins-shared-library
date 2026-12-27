@@ -1,4 +1,4 @@
-def call(){
+def call(map configmap){
     // pre build section
 pipeline {
     agent {
@@ -9,8 +9,9 @@ pipeline {
     environment {
         def appVersion = ""
         acc_id = "058713399304"
-        project = "roboshop"
-        component = "catalogue"
+        project = configmap.get("project")
+        component = configmap.get("component")
+        organization = "kumarsundar04167-git"
     }
 
     options {
@@ -28,6 +29,7 @@ pipeline {
                     def packageJson = readJSON file: 'package.json'
                     appVersion = packageJson.version
                     echo "the application version is : ${appVersion}"
+                    'printenv | sort'
                 }
             }
         }
@@ -80,7 +82,7 @@ pipeline {
                     sh '''
                         set -e
 
-                        REPO="repos/catalogue"
+                        REPO="${organization}/${component}"
 
                         curl -s -L \
                         -H "Accept: application/vnd.github+json" \
