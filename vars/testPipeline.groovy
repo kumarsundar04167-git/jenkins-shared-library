@@ -1,12 +1,19 @@
- def call() {
+ def call(map configmap) {
   pipeline {
      agent any
-
+      environment{
+        project = configmap.get("project")
+        component = configmap.get("component")
+      }
       stages {
         stage('Build') {
             steps {
-                echo "Building the application"
-                // Add build commands here
+                script {
+                  sh """  
+                     echo "Building the application"
+                     echo "project is ${project}, component is ${component}"
+                  """
+                }
             }
         }
         stage('Test') {
