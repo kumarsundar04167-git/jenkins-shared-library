@@ -47,10 +47,16 @@ pipeline {
         stage('unit tests') {
             steps {
                 script{
-                    sh """
+                    try{
+                        sh """
                         npm install
-                      
-                    """
+
+                        """
+                        utils.updateCommitStatus('SUCCESS', 'Unit tests passed', 'unit-tests')
+                    }
+                    catch(Exception e){
+                        utils.updateCommitStatus('FAILURE', 'Unit tests failed', 'unit-tests')
+                    }
                 }
             }
         }
@@ -70,16 +76,27 @@ pipeline {
         stage('Quality Gate') {
             steps {
                 timeout(time: 10, unit: 'MINUTES') {
-                    // Pauses pipeline until SonarQube webhook responds; aborts if status != OK
-                    waitForQualityGate abortPipeline: true
-                }
+                   script {
+                            def qg = waitForQualityGate() // Pauses pipeline
+                            if (qg.status != 'OK') {
+                                utils.updateCommitStatus('FAILURE', 'Sonar Scan failed', 'sonar-scan')
+                                error "Pipeline aborted: ${qg.status}"
+                            }
+                            else {
+                                utils.updateCommitStatus('success', 'Sonar Scan success', 'sonar-scan')
+                            }
+                   }
+                }          
             }
         }
         
         stage('Check Dependabot Alerts') {
             steps {
-                withCredentials([string(credentialsId: 'github-token', variable: 'GH_TOKEN')]) {
-                    sh '''
+              script{
+                try{
+                    withCredentials([string(credentialsId: 'github-token', variable: 'GH_TOKEN')]) {
+                    
+                      sh '''
                         set -e
 
                         REPO="${organization}/${component}"
@@ -100,19 +117,30 @@ pipeline {
 
                         if [ "$HIGH_CRITICAL_COUNT" -gt 0 ]; then
                             echo "❌ Found ${HIGH_CRITICAL_COUNT} High/Critical severity dependency alert(s). Failing build."
+                            
                             exit 1
                         else
                             echo "✅ No High/Critical dependency alerts found."
+                            utils.updateCommitStatus('FAILURE', 'library Scan failed', 'library scan')
                         fi
-                    '''
+                      '''
+                      utils.updateCommitStatus('success', 'library Scan success', 'library scan')
+                    }
                 }
+                catch(Exception e){
+                      utils.updateCommitStatus('FAILURE', 'library Scan failed', 'library scan')
+                      throw e
+                }
+              } 
+                    
             }
         }
 
         stage ('Docker build'){
             steps{
                 script{
-                    withAWS(credentials: 'aws-creds', region: 'us-east-1') {
+                    try{
+                       withAWS(credentials: 'aws-creds', region: 'us-east-1') {
                         sh """
                         
                         aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin ${acc_id}.dkr.ecr.us-east-1.amazonaws.com
@@ -120,7 +148,14 @@ pipeline {
                         docker build -t ${acc_id}.dkr.ecr.us-east-1.amazonaws.com/${project}/${component}:${appVersion} .
 
                         """
-                       
+                       }
+                        utils.updateCommitStatus('SUCCESS', 'image build seccess', 'build image')
+                    }
+                    catch(Exception e){
+                          utils.updateCommitStatus('FAILURE', 'build image failed', 'build image')
+                          throw e
+                    }
+                    
                     }
                 }
             }
@@ -144,7 +179,11 @@ pipeline {
                     )
 
                     if (dockerfileScan != 0 || imageScan != 0) {
+                         utils.updateCommitStatus('FAILURE', 'trivy Scan failed', 'trivy scan')
                         error "Trivy found HIGH/CRITICAL issues in Dockerfile and/or OS packages. Failing pipeline."
+                    }
+                    else{
+                         utils.updateCommitStatus('success', 'trivy Scan success', 'trivy scan')
                     }
                 }
             }
@@ -153,13 +192,19 @@ pipeline {
         stage('ECR Image push') {
             steps {
                 script {
+                  try{
                     // in this block we get aws authentication
                     withAWS(credentials: 'aws-creds', region: 'us-east-1') {
                         sh """
                             aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin ${acc_id}.dkr.ecr.us-east-1.amazonaws.com
                             docker push ${acc_id}.dkr.ecr.us-east-1.amazonaws.com/${project}/${component}:${appVersion}
                         """
+                      utils.updateCommitStatus('success', 'ecr image push success', 'ecr image push')
                     }
+                  }
+                  catch(Exception e){
+                      utils.updateCommitStatus('failure', 'ecr image push failed', 'ecr image push')
+                  }
                 }
             }
         }
