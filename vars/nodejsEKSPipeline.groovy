@@ -249,14 +249,14 @@ pipeline {
            slackSend(
                     channel: '#jenkins-alerts-90s',
                     color: "good",
-                    message: "*${status}*: Job `${env.JOB_NAME}` (#${env.BUILD_NUMBER})\n<${env.BUILD_URL}|View Build Logs>"
+                    message: "*success: Job `${env.JOB_NAME}` (#${env.BUILD_NUMBER})\n<${env.BUILD_URL}|View Build Logs>"
                 )
         }
         failure {
            slackSend(
                     channel: '#jenkins-alerts-90s',
                     color: "good",
-                    message: "*${status}*: Job `${env.JOB_NAME}` (#${env.BUILD_NUMBER})\n<${env.BUILD_URL}|View Build Logs>"
+                    message: "failed: Job `${env.JOB_NAME}` (#${env.BUILD_NUMBER})\n<${env.BUILD_URL}|View Build Logs>"
                 )
         }
     }
