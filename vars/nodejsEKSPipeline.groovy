@@ -209,35 +209,32 @@ pipeline {
             }
         }
 
-        stage('Test') {
+        
+        stage('Dev-Deploy') {
             steps {
                 script{
-                    sh """
-                      echo "Running tests"
-                      
-                    """
-                }
-            }
-        }
-        stage('Deploy') {
-             when {
-                // Evaluates the boolean parameter directly
-                expression { "${params.DEPLOY}" == "true" }
-            }
-            /* input {
-                message "Should we continue?"
-                ok "Yes, we should."
-                submitter "alice,bob"
-                parameters {
-                    string(name: 'PERSON', defaultValue: 'Mr Jenkins', description: 'Who should I say hello to?')
-                } */
+                    try{
+                      withAWS(credentials: 'aws-creds', region: 'us-east-1') {
+                        sh """
+                          aws eks update-kubeconfig  --region us-east-1 -name roboshop
 
-            steps {
-                script{
-                    sh """
-                      echo "Deploying application"
-                      
-                    """
+                          cd helm
+
+                          helm upgrade --install ${component}  \
+                                        -f values-dev.yaml \
+                                        --set deployment.imageVersion=${appVersion} \
+                                        --wait --timeout 5m
+
+                          kubectl rollout status deployment/${component} -n roboshop-dev --timeout=120s
+                        """
+                        utils.updateCommitStatus('success', 'dev deploy success', 'dev deploy')
+                      }
+                    }  
+                    catch(Exception e){
+                        utils.updateCommitStatus('failure', 'dev deploy failed', 'dev deploy')
+                        throw e
+                    }
+                     
                 }
             }
         }
@@ -249,13 +246,20 @@ pipeline {
             echo "Pipeline execution completed"
         }
         success {
-            echo "Pipeline execution success"
+           slackSend(
+                    channel: '#jenkins-alerts-90s',
+                    color: "good",
+                    message: "*${status}*: Job `${env.JOB_NAME}` (#${env.BUILD_NUMBER})\n<${env.BUILD_URL}|View Build Logs>"
+                )
         }
         failure {
-            echo "Pipeline execution  failed"
+           slackSend(
+                    channel: '#jenkins-alerts-90s',
+                    color: "good",
+                    message: "*${status}*: Job `${env.JOB_NAME}` (#${env.BUILD_NUMBER})\n<${env.BUILD_URL}|View Build Logs>"
+                )
         }
     }
 }
    
 
-}
