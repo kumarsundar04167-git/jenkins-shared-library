@@ -239,6 +239,31 @@ pipeline {
             }
         }
 
+    
+    stage('api-test') {
+      steps {
+        try{
+           build(
+             job: '/*ROBOSHOP/catalogue-api-test',
+             parameters: [
+                string(name: 'NAMESPACE', value: 'roboshop-dev'),
+                string(name: 'COMMIT_ID', value: "${env.GIT_COMMIT}")
+             ],
+             wait: true,
+             propagate: true
+           )
+           utils.updateCommitStatus('success', 'api test success', 'api test')
+        }
+        catch(Exception e){
+            utils.updateCommitStatus('failure', 'api test failed', 'api test')
+            throw e 
+        }
+      }
+    }
+  
+
+
+
     }
     // post build section, here configuration of slack or email takes place
     post {
